@@ -62,9 +62,9 @@ Instructions for AI assistants working on this project.
 - CRUD endpoints: `/api/v1/jobs` y `/api/v1/companies` con operaciones completas
 - Alembic migration inicial: `0001_init_models.py` (tablas `companies`, `jobs`, tipos ENUM)
 - Scraper GetOnBoard integrado en backend (`app/scrapers/`), con servicio de persistencia
+- Frontend (React + Vite): listado de empleos con búsqueda, filtros, orden y paginación
+- CI/CD: workflows para backend (ruff + pytest contra PostgreSQL), frontend (typecheck + build) y scraper (ruff + pytest)
 
 ### Pending
-- Frontend (React + Vite)
 - Scraper externo (`/scraper`) con Playwright
 - Authentication
-- CI/CD pipelines

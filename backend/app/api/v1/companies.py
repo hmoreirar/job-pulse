@@ -39,7 +39,9 @@ async def get_company(
 ):
     company = await repo.get(company_id)
     if not company:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Company not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Company not found"
+        )
     return company
 
 
@@ -51,7 +53,9 @@ async def update_company(
 ):
     company = await repo.get(company_id)
     if not company:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Company not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Company not found"
+        )
     return await repo.update(company, data)
 
 
@@ -62,4 +66,6 @@ async def delete_company(
 ):
     deleted = await repo.delete(company_id)
     if not deleted:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Company not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Company not found"
+        )

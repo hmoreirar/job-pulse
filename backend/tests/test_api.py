@@ -139,8 +139,12 @@ class TestJobAPI:
 
     def test_filter_by_salary_min(self, client, clean_db):
         company = self._create_company(client, "SalaryCo")
-        self._create_job(client, company["id"], title="Low Pay", salary_min=1000, salary_max=2000)
-        self._create_job(client, company["id"], title="High Pay", salary_min=90000, salary_max=120000)
+        self._create_job(
+            client, company["id"], title="Low Pay", salary_min=1000, salary_max=2000
+        )
+        self._create_job(
+            client, company["id"], title="High Pay", salary_min=90000, salary_max=120000
+        )
         resp = client.get("/api/v1/jobs?salary_min=50000")
         assert resp.status_code == 200
         titles = [j["title"] for j in resp.json()["items"]]
@@ -149,8 +153,12 @@ class TestJobAPI:
 
     def test_filter_by_salary_max(self, client, clean_db):
         company = self._create_company(client, "SalaryCo")
-        self._create_job(client, company["id"], title="Low Pay", salary_min=1000, salary_max=2000)
-        self._create_job(client, company["id"], title="High Pay", salary_min=90000, salary_max=120000)
+        self._create_job(
+            client, company["id"], title="Low Pay", salary_min=1000, salary_max=2000
+        )
+        self._create_job(
+            client, company["id"], title="High Pay", salary_min=90000, salary_max=120000
+        )
         resp = client.get("/api/v1/jobs?salary_max=10000")
         assert resp.status_code == 200
         titles = [j["title"] for j in resp.json()["items"]]

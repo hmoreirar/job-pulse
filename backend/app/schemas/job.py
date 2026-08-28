@@ -68,14 +68,16 @@ class JobList(BaseModel):
     total: int
 
 
-SORT_FIELDS = frozenset({
-    "posted_at",
-    "scraped_at",
-    "created_at",
-    "salary_min",
-    "salary_max",
-    "title",
-})
+SORT_FIELDS = frozenset(
+    {
+        "posted_at",
+        "scraped_at",
+        "created_at",
+        "salary_min",
+        "salary_max",
+        "title",
+    }
+)
 
 
 class JobSearchFilters(BaseModel):

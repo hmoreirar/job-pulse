@@ -70,12 +70,8 @@ class Job(Base):
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     location: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    salary_min: Mapped[Decimal | None] = mapped_column(
-        Numeric(10, 2), nullable=True
-    )
-    salary_max: Mapped[Decimal | None] = mapped_column(
-        Numeric(10, 2), nullable=True
-    )
+    salary_min: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    salary_max: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
     currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
     employment_type: Mapped[EmploymentType | None] = mapped_column(
         Enum(
@@ -113,7 +109,8 @@ class Job(Base):
         DateTime(timezone=True), nullable=True
     )
     raw_data: Mapped[dict[str, Any] | None] = mapped_column(
-        JSONB, nullable=True,
+        JSONB,
+        nullable=True,
         comment="Uso exclusivo para almacenar la respuesta original del scraper. No debe utilizarse como fuente principal para consultas de la aplicacion.",
     )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)

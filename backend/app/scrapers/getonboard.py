@@ -72,10 +72,7 @@ class GetOnBoardScraper(BaseScraper):
         total_pages = 1
 
         while page <= total_pages:
-            url = (
-                f"{API_BASE}/search/jobs"
-                f"?per_page=120&page={page}&expand[]=company"
-            )
+            url = f"{API_BASE}/search/jobs?per_page=120&page={page}&expand[]=company"
             resp = _request(url)
             company_map = _build_company_map(resp.get("included", []))
 

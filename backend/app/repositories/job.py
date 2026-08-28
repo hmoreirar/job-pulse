@@ -22,11 +22,7 @@ SORT_COLUMN_MAP = {
 
 class JobRepository(RepositoryBase[Job, JobCreate, JobUpdate]):
     async def get(self, id: uuid.UUID) -> Job | None:
-        stmt = (
-            select(Job)
-            .options(selectinload(Job.company))
-            .where(Job.id == id)
-        )
+        stmt = select(Job).options(selectinload(Job.company)).where(Job.id == id)
         result = await self.db.execute(stmt)
         return result.scalar_one_or_none()
 
@@ -38,22 +34,12 @@ class JobRepository(RepositoryBase[Job, JobCreate, JobUpdate]):
     async def get_by_source(
         self, source: Source, skip: int = 0, limit: int = 100
     ) -> list[Job]:
-        stmt = (
-            select(Job)
-            .where(Job.source == source)
-            .offset(skip)
-            .limit(limit)
-        )
+        stmt = select(Job).where(Job.source == source).offset(skip).limit(limit)
         result = await self.db.execute(stmt)
         return list(result.scalars().all())
 
     async def get_active(self, skip: int = 0, limit: int = 100) -> list[Job]:
-        stmt = (
-            select(Job)
-            .where(Job.is_active == True)
-            .offset(skip)
-            .limit(limit)
-        )
+        stmt = select(Job).where(Job.is_active).offset(skip).limit(limit)
         result = await self.db.execute(stmt)
         return list(result.scalars().all())
 
@@ -69,11 +55,7 @@ class JobRepository(RepositoryBase[Job, JobCreate, JobUpdate]):
     async def get_recently_scraped(
         self, since: datetime, limit: int = 100
     ) -> list[Job]:
-        stmt = (
-            select(Job)
-            .where(Job.scraped_at >= since)
-            .limit(limit)
-        )
+        stmt = select(Job).where(Job.scraped_at >= since).limit(limit)
         result = await self.db.execute(stmt)
         return list(result.scalars().all())
 

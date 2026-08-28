@@ -106,7 +106,10 @@ class TestGetOnBoardNormalize:
         assert job.experience_level == ExperienceLevel.MID
         assert job.source == Source.GETONBOARD
         assert job.external_id == "desarrollador-python-empresa-tech-santiago"
-        assert job.source_url == "https://www.getonbrd.com/jobs/desarrollador-python-empresa-tech-santiago"
+        assert (
+            job.source_url
+            == "https://www.getonbrd.com/jobs/desarrollador-python-empresa-tech-santiago"
+        )
         assert job.posted_at == datetime.fromtimestamp(1783635343, tz=timezone.utc)
         assert job.raw_data is not None
 
@@ -186,9 +189,13 @@ class TestGetOnBoardNormalize:
         for seniority_id, expected in cases:
             job = dict(SAMPLE_JOB)
             job["attributes"] = dict(SAMPLE_JOB["attributes"])
-            job["attributes"]["seniority"] = {"data": {"id": seniority_id, "type": "seniority"}}
+            job["attributes"]["seniority"] = {
+                "data": {"id": seniority_id, "type": "seniority"}
+            }
             result = scraper.normalize(scraper.parse([job]))
-            assert result[0].experience_level == expected, f"Failed for id {seniority_id}"
+            assert result[0].experience_level == expected, (
+                f"Failed for id {seniority_id}"
+            )
 
     def test_parse_filters_non_jobs(self):
         items = [
@@ -292,25 +299,29 @@ async def test_upsert_updates_existing_job(monkeypatch):
     async with session_factory() as session:
         service = ScraperService(session)
 
-        await service.persist([
-            JobData(
-                title="Original Title",
-                company_name="Update Corp",
-                source=Source.GETONBOARD,
-                external_id="update-001",
-            )
-        ])
+        await service.persist(
+            [
+                JobData(
+                    title="Original Title",
+                    company_name="Update Corp",
+                    source=Source.GETONBOARD,
+                    external_id="update-001",
+                )
+            ]
+        )
 
     async with session_factory() as session:
         service = ScraperService(session)
-        await service.persist([
-            JobData(
-                title="Updated Title",
-                company_name="Update Corp",
-                source=Source.GETONBOARD,
-                external_id="update-001",
-            )
-        ])
+        await service.persist(
+            [
+                JobData(
+                    title="Updated Title",
+                    company_name="Update Corp",
+                    source=Source.GETONBOARD,
+                    external_id="update-001",
+                )
+            ]
+        )
 
     async with session_factory() as session:
         service = ScraperService(session)
@@ -345,20 +356,22 @@ async def test_upsert_reuses_existing_company(monkeypatch):
     async with session_factory() as session:
         service = ScraperService(session)
 
-        await service.persist([
-            JobData(
-                title="Job A",
-                company_name="Shared Corp",
-                source=Source.GETONBOARD,
-                external_id="shared-001",
-            ),
-            JobData(
-                title="Job B",
-                company_name="Shared Corp",
-                source=Source.GETONBOARD,
-                external_id="shared-002",
-            ),
-        ])
+        await service.persist(
+            [
+                JobData(
+                    title="Job A",
+                    company_name="Shared Corp",
+                    source=Source.GETONBOARD,
+                    external_id="shared-001",
+                ),
+                JobData(
+                    title="Job B",
+                    company_name="Shared Corp",
+                    source=Source.GETONBOARD,
+                    external_id="shared-002",
+                ),
+            ]
+        )
 
         companies = await service.company_repo.get_multi()
         assert len(companies) == 1
@@ -454,10 +467,22 @@ async def test_persist_skips_failed_items(monkeypatch):
 
         monkeypatch.setattr(service, "_resolve_company", _failing_resolve)
 
-        await service.persist([
-            JobData(title="Good", company_name="GoodCo", source=Source.GETONBOARD, external_id="good-1"),
-            JobData(title="Bad", company_name="BadCo", source=Source.GETONBOARD, external_id="bad-1"),
-        ])
+        await service.persist(
+            [
+                JobData(
+                    title="Good",
+                    company_name="GoodCo",
+                    source=Source.GETONBOARD,
+                    external_id="good-1",
+                ),
+                JobData(
+                    title="Bad",
+                    company_name="BadCo",
+                    source=Source.GETONBOARD,
+                    external_id="bad-1",
+                ),
+            ]
+        )
 
         jobs = await service.job_repo.get_multi()
         assert len(jobs) == 1
@@ -492,7 +517,9 @@ def test_seniorities_are_cached(monkeypatch):
 
     scraper = GetOnBoardScraper()
     calls = {"count": 0}
-    fake_data = {"data": [{"id": 1, "type": "seniority", "attributes": {"name": "Intern"}}]}
+    fake_data = {
+        "data": [{"id": 1, "type": "seniority", "attributes": {"name": "Intern"}}]
+    }
 
     def fake_request(url):
         calls["count"] += 1

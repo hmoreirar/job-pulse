@@ -8,16 +8,13 @@ class BaseScraper(ABC):
     source: Source
 
     @abstractmethod
-    def fetch(self) -> list[dict]:
-        ...
+    def fetch(self) -> list[dict]: ...
 
     @abstractmethod
-    def parse(self, raw: list[dict]) -> list[dict]:
-        ...
+    def parse(self, raw: list[dict]) -> list[dict]: ...
 
     @abstractmethod
-    def normalize(self, parsed: list[dict]) -> list[JobData]:
-        ...
+    def normalize(self, parsed: list[dict]) -> list[JobData]: ...
 
     def scrape(self) -> list[JobData]:
         raw = self.fetch()

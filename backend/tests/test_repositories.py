@@ -1,4 +1,3 @@
-
 import uuid
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -12,7 +11,7 @@ from app.models.job import Job, Source
 from app.repositories.company import CompanyRepository
 from app.repositories.job import JobRepository
 from app.schemas.company import CompanyCreate, CompanyUpdate
-from app.schemas.job import JobCreate, JobSearchFilters, JobUpdate
+from app.schemas.job import JobCreate, JobSearchFilters
 from tests.config import TEST_DATABASE_URL
 
 
@@ -161,8 +160,13 @@ async def test_get_active_jobs(session, setup_db):
     await job_repo.create(
         JobCreate(company_id=company.id, title="Active", source=Source.OTHER)
     )
-    inactive = await job_repo.create(
-        JobCreate(company_id=company.id, title="Inactive", source=Source.OTHER, is_active=False)
+    await job_repo.create(
+        JobCreate(
+            company_id=company.id,
+            title="Inactive",
+            source=Source.OTHER,
+            is_active=False,
+        )
     )
 
     active_jobs = await job_repo.get_active()
@@ -178,9 +182,15 @@ async def test_get_by_company(session, setup_db):
     c2 = await company_repo.create(CompanyCreate(name="Co2"))
 
     job_repo = JobRepository(Job, session)
-    await job_repo.create(JobCreate(company_id=c1.id, title="Role A", source=Source.REMOTEOK))
-    await job_repo.create(JobCreate(company_id=c1.id, title="Role B", source=Source.REMOTEOK))
-    await job_repo.create(JobCreate(company_id=c2.id, title="Role C", source=Source.REMOTEOK))
+    await job_repo.create(
+        JobCreate(company_id=c1.id, title="Role A", source=Source.REMOTEOK)
+    )
+    await job_repo.create(
+        JobCreate(company_id=c1.id, title="Role B", source=Source.REMOTEOK)
+    )
+    await job_repo.create(
+        JobCreate(company_id=c2.id, title="Role C", source=Source.REMOTEOK)
+    )
 
     c1_jobs = await job_repo.get_by_company(c1.id)
     assert len(c1_jobs) == 2
@@ -192,8 +202,12 @@ async def test_get_by_source(session, setup_db):
     company = await company_repo.create(CompanyCreate(name="SrcCo"))
 
     job_repo = JobRepository(Job, session)
-    await job_repo.create(JobCreate(company_id=company.id, title="LIn", source=Source.LINKEDIN))
-    await job_repo.create(JobCreate(company_id=company.id, title="Ind", source=Source.INDEED))
+    await job_repo.create(
+        JobCreate(company_id=company.id, title="LIn", source=Source.LINKEDIN)
+    )
+    await job_repo.create(
+        JobCreate(company_id=company.id, title="Ind", source=Source.INDEED)
+    )
 
     linkedin_jobs = await job_repo.get_by_source(Source.LINKEDIN)
     assert len(linkedin_jobs) == 1
@@ -260,7 +274,9 @@ async def test_get_recently_scraped(session, setup_db):
             scraped_at=datetime(2025, 1, 1, tzinfo=timezone.utc),
         )
     )
-    jobs = await job_repo.get_recently_scraped(datetime(2025, 6, 1, tzinfo=timezone.utc))
+    jobs = await job_repo.get_recently_scraped(
+        datetime(2025, 6, 1, tzinfo=timezone.utc)
+    )
     titles = [j.title for j in jobs]
     assert "Recent" in titles
     assert "Old" not in titles

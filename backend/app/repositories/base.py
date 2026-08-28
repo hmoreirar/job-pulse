@@ -22,9 +22,7 @@ class RepositoryBase(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
         result = await self.db.execute(stmt)
         return result.scalar_one_or_none()
 
-    async def get_multi(
-        self, skip: int = 0, limit: int = 100
-    ) -> list[ModelType]:
+    async def get_multi(self, skip: int = 0, limit: int = 100) -> list[ModelType]:
         stmt = select(self.model).offset(skip).limit(limit)
         result = await self.db.execute(stmt)
         return list(result.scalars().all())
