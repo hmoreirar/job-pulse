@@ -188,3 +188,14 @@ class TestJobAPI:
         )
         assert resp.status_code == 200
         assert resp.json()["source_url"] == "https://x.test/jobs/2"
+
+    def test_page_out_of_range_returns_400(self, client, clean_db):
+        company = self._create_company(client, "RangeCo")
+        self._create_job(client, company["id"])
+        resp = client.get("/api/v1/jobs?page=999")
+        assert resp.status_code == 400
+
+    def test_empty_result_set_returns_200(self, client, clean_db):
+        resp = client.get("/api/v1/jobs?page=1")
+        assert resp.status_code == 200
+        assert resp.json()["items"] == []

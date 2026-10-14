@@ -95,6 +95,11 @@ async def list_jobs(
     )
     items, total = await repo.search(filters)
     pages = (total + page_size - 1) // page_size
+    if pages and page > pages:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Page {page} is out of range. Last page: {pages}",
+        )
     return JobListResponse(
         items=items,
         total=total,
