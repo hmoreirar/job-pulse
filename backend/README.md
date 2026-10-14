@@ -39,6 +39,12 @@ Duplicate writes return `409 Conflict`: company names are unique, and jobs are
 deduplicated per source via `dedup_key` (derived from `external_id`,
 `source_url`, or title + company + `posted_at`).
 
+## Stats
+
+`GET /api/v1/stats` (public) returns aggregated market data: totals, jobs by
+source/experience/employment type, salary min/avg/max (avg = mean midpoint),
+top companies and jobs posted in the last 30 days.
+
 ## Tests
 
 ```bash
