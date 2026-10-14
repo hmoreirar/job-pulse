@@ -159,3 +159,32 @@ class TestJobAPI:
         titles = [j["title"] for j in resp.json()["items"]]
         assert "New Job" in titles
         assert "Old Job" not in titles
+
+    def test_create_job_with_source_url(self, client, clean_db):
+        company = self._create_company(client, "UrlCo")
+        resp = self._create_job(
+            client, company["id"], source_url="https://x.test/jobs/1"
+        )
+        assert resp.status_code == 201
+        assert resp.json()["source_url"] == "https://x.test/jobs/1"
+
+    def test_update_job_salary(self, client, clean_db):
+        company = self._create_company(client, "SalaryUpCo")
+        created = self._create_job(client, company["id"]).json()
+        resp = client.patch(
+            f"/api/v1/jobs/{created['id']}",
+            json={"salary_min": 2000, "salary_max": 8000},
+        )
+        assert resp.status_code == 200
+        assert resp.json()["salary_min"] == "2000.00"
+        assert resp.json()["salary_max"] == "8000.00"
+
+    def test_update_job_source_url(self, client, clean_db):
+        company = self._create_company(client, "UrlUpCo")
+        created = self._create_job(client, company["id"]).json()
+        resp = client.patch(
+            f"/api/v1/jobs/{created['id']}",
+            json={"source_url": "https://x.test/jobs/2"},
+        )
+        assert resp.status_code == 200
+        assert resp.json()["source_url"] == "https://x.test/jobs/2"

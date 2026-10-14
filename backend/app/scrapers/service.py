@@ -7,7 +7,7 @@ from app.models.company import Company
 from app.models.job import Job
 from app.repositories.company import CompanyRepository
 from app.repositories.job import JobRepository
-from app.schemas.job import JobCreate
+from app.schemas.job import JobCreate, JobUpdate
 from app.scrapers.schemas import JobData
 
 logger = logging.getLogger(__name__)
@@ -72,20 +72,20 @@ class ScraperService:
         )
 
         if existing:
-            update_data = {
-                "title": item.title,
-                "description": item.description,
-                "location": item.location,
-                "salary_min": item.salary_min,
-                "salary_max": item.salary_max,
-                "currency": item.currency,
-                "employment_type": item.employment_type,
-                "experience_level": item.experience_level,
-                "source_url": item.source_url,
-                "posted_at": item.posted_at,
-                "scraped_at": now,
-                "is_active": True,
-            }
+            update_data = JobUpdate(
+                title=item.title,
+                description=item.description,
+                location=item.location,
+                salary_min=item.salary_min,
+                salary_max=item.salary_max,
+                currency=item.currency,
+                employment_type=item.employment_type,
+                experience_level=item.experience_level,
+                source_url=item.source_url,
+                posted_at=item.posted_at,
+                scraped_at=now,
+                is_active=True,
+            )
             await self.job_repo.update(existing, update_data)
             return False
 

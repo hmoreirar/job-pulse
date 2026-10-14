@@ -2,7 +2,14 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    AnyHttpUrl,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_serializer,
+    model_validator,
+)
 
 from app.core.dedup import compute_dedup_key
 from app.models.job import EmploymentType, ExperienceLevel, Source
@@ -40,6 +47,10 @@ class JobCreate(BaseModel):
             )
         return self
 
+    @field_serializer("source_url")
+    def _serialize_source_url(self, value: AnyHttpUrl | None) -> str | None:
+        return str(value) if value is not None else None
+
 
 class JobUpdate(BaseModel):
     title: str | None = None
@@ -51,7 +62,13 @@ class JobUpdate(BaseModel):
     employment_type: EmploymentType | None = None
     experience_level: ExperienceLevel | None = None
     source_url: AnyHttpUrl | None = None
+    posted_at: datetime | None = None
+    scraped_at: datetime | None = None
     is_active: bool | None = None
+
+    @field_serializer("source_url")
+    def _serialize_source_url(self, value: AnyHttpUrl | None) -> str | None:
+        return str(value) if value is not None else None
 
 
 class JobResponse(BaseModel):
