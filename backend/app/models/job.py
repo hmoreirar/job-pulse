@@ -134,4 +134,16 @@ class Job(Base):
         UniqueConstraint("source", "external_id", name="uq_job_source_external_id"),
         UniqueConstraint("source", "dedup_key", name="uq_job_source_dedup_key"),
         Index("ix_job_source_scraped_at", "source", "scraped_at"),
+        Index(
+            "ix_jobs_title_trgm",
+            "title",
+            postgresql_using="gin",
+            postgresql_ops={"title": "gin_trgm_ops"},
+        ),
+        Index(
+            "ix_jobs_description_trgm",
+            "description",
+            postgresql_using="gin",
+            postgresql_ops={"description": "gin_trgm_ops"},
+        ),
     )

@@ -23,6 +23,17 @@ def build_client(
     return TestClient(app, headers=headers or {})
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _pg_trgm():
+    async def setup() -> None:
+        engine = create_async_engine(TEST_DATABASE_URL)
+        async with engine.begin() as conn:
+            await conn.execute(text("CREATE EXTENSION IF NOT EXISTS pg_trgm"))
+        await engine.dispose()
+
+    asyncio.run(setup())
+
+
 @pytest.fixture
 def client():
     return build_client(make_settings(), headers={"X-API-Key": TEST_API_KEY})
