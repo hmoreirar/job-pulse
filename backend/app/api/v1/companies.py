@@ -1,6 +1,7 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import require_api_key
@@ -26,7 +27,14 @@ async def create_company(
     data: CompanyCreate,
     repo: CompanyRepository = Depends(get_company_repo),
 ):
-    return await repo.create(data)
+    try:
+        return await repo.create(data)
+    except IntegrityError:
+        await repo.db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Company name already exists",
+        )
 
 
 @router.get("", response_model=list[CompanyResponse])

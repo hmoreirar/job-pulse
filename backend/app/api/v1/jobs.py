@@ -3,6 +3,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import require_api_key
@@ -35,7 +36,14 @@ async def create_job(
     data: JobCreate,
     repo: JobRepository = Depends(get_job_repo),
 ):
-    job = await repo.create(data)
+    try:
+        job = await repo.create(data)
+    except IntegrityError:
+        await repo.db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Job already exists for this source",
+        )
     return await repo.get(job.id)
 
 

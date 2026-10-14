@@ -2,13 +2,14 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field
+from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, model_validator
 
+from app.core.dedup import compute_dedup_key
 from app.models.job import EmploymentType, ExperienceLevel, Source
 
 
 class JobCreate(BaseModel):
-    company_id: uuid.UUID
+    company_id: uuid.UUID | None = None
     title: str
     description: str | None = None
     location: str | None = None
@@ -24,6 +25,20 @@ class JobCreate(BaseModel):
     scraped_at: datetime | None = None
     raw_data: dict | None = None
     is_active: bool = True
+    dedup_key: str | None = None
+
+    @model_validator(mode="after")
+    def _fill_dedup_key(self) -> "JobCreate":
+        if self.dedup_key is None:
+            self.dedup_key = compute_dedup_key(
+                source=str(self.source),
+                external_id=self.external_id,
+                source_url=str(self.source_url) if self.source_url else None,
+                title=self.title,
+                company_id=self.company_id,
+                posted_at=self.posted_at,
+            )
+        return self
 
 
 class JobUpdate(BaseModel):
@@ -43,7 +58,7 @@ class JobResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
-    company_id: uuid.UUID
+    company_id: uuid.UUID | None = None
     company_name: str | None = None
     title: str
     description: str | None = None

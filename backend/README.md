@@ -35,6 +35,10 @@ curl -X POST http://localhost:8000/api/v1/companies \
   -d '{"name": "Acme"}'
 ```
 
+Duplicate writes return `409 Conflict`: company names are unique, and jobs are
+deduplicated per source via `dedup_key` (derived from `external_id`,
+`source_url`, or title + company + `posted_at`).
+
 ## Tests
 
 ```bash

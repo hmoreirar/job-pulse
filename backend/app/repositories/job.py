@@ -52,6 +52,11 @@ class JobRepository(RepositoryBase[Job, JobCreate, JobUpdate]):
         result = await self.db.execute(stmt)
         return result.scalar_one_or_none()
 
+    async def get_by_dedup_key(self, source: Source, dedup_key: str) -> Job | None:
+        stmt = select(Job).where(and_(Job.source == source, Job.dedup_key == dedup_key))
+        result = await self.db.execute(stmt)
+        return result.scalar_one_or_none()
+
     async def get_recently_scraped(
         self, since: datetime, limit: int = 100
     ) -> list[Job]:

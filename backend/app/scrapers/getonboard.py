@@ -107,7 +107,7 @@ class GetOnBoardScraper(BaseScraper):
             if not title:
                 continue
 
-            company_name = item.get("_company_name") or "Unknown"
+            company_name = item.get("_company_name")
 
             published_ts = attrs.get("published_at")
             posted_at = None

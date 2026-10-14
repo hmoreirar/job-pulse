@@ -7,7 +7,6 @@ from app.models.company import Company
 from app.models.job import Job
 from app.repositories.company import CompanyRepository
 from app.repositories.job import JobRepository
-from app.schemas.company import CompanyCreate
 from app.schemas.job import JobCreate
 from app.scrapers.schemas import JobData
 
@@ -28,7 +27,7 @@ class ScraperService:
         for item in data:
             try:
                 company = await self._resolve_company(item)
-                is_new = await self._upsert_job(company.id, item)
+                is_new = await self._upsert_job(company, item)
                 if is_new:
                     inserted += 1
                 else:
@@ -41,21 +40,36 @@ class ScraperService:
 
         logger.info("Inserted: %d  Updated: %d  Failed: %d", inserted, updated, failed)
 
-    async def _resolve_company(self, item: JobData) -> Company:
-        company = await self.company_repo.get_by_name(item.company_name)
-        if company is not None:
-            return company
-        create_data = CompanyCreate(name=item.company_name)
-        return await self.company_repo.create(create_data)
+    async def _resolve_company(self, item: JobData) -> Company | None:
+        if not item.company_name:
+            return None
+        return await self.company_repo.get_or_create_by_name(item.company_name)
 
-    async def _upsert_job(self, company_id, item: JobData) -> bool:
+    async def _upsert_job(self, company: Company | None, item: JobData) -> bool:
         now = datetime.now(timezone.utc)
 
-        existing = None
-        if item.external_id:
-            existing = await self.job_repo.get_by_source_external_id(
-                item.source, item.external_id
-            )
+        create_data = JobCreate(
+            company_id=company.id if company is not None else None,
+            title=item.title,
+            description=item.description,
+            location=item.location,
+            salary_min=item.salary_min,
+            salary_max=item.salary_max,
+            currency=item.currency,
+            employment_type=item.employment_type,
+            experience_level=item.experience_level,
+            source=item.source,
+            external_id=item.external_id,
+            source_url=item.source_url,
+            posted_at=item.posted_at,
+            scraped_at=now,
+            raw_data=item.raw_data,
+            is_active=True,
+        )
+
+        existing = await self.job_repo.get_by_dedup_key(
+            create_data.source, create_data.dedup_key
+        )
 
         if existing:
             update_data = {
@@ -74,24 +88,6 @@ class ScraperService:
             }
             await self.job_repo.update(existing, update_data)
             return False
-        else:
-            create_data = JobCreate(
-                company_id=company_id,
-                title=item.title,
-                description=item.description,
-                location=item.location,
-                salary_min=item.salary_min,
-                salary_max=item.salary_max,
-                currency=item.currency,
-                employment_type=item.employment_type,
-                experience_level=item.experience_level,
-                source=item.source,
-                external_id=item.external_id,
-                source_url=item.source_url,
-                posted_at=item.posted_at,
-                scraped_at=now,
-                raw_data=item.raw_data,
-                is_active=True,
-            )
-            await self.job_repo.create(create_data)
-            return True
+
+        await self.job_repo.create(create_data)
+        return True

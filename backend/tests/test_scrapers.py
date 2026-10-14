@@ -167,7 +167,7 @@ class TestGetOnBoardNormalize:
         scraper._seniority_map = {}
 
         result = scraper.normalize(scraper.parse([unknown]))
-        assert result[0].company_name == "Unknown"
+        assert result[0].company_name is None
 
     def test_seniority_mapping(self):
         scraper = GetOnBoardScraper()
@@ -409,7 +409,7 @@ async def test_persist_with_empty_data(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_upsert_without_external_id_always_inserts(monkeypatch):
+async def test_upsert_without_external_id_dedups_by_content(monkeypatch):
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
     from app.models import target_metadata
@@ -433,7 +433,7 @@ async def test_upsert_without_external_id_always_inserts(monkeypatch):
     async with session_factory() as session:
         service = ScraperService(session)
         jobs = await service.job_repo.get_multi()
-        assert len(jobs) == 2
+        assert len(jobs) == 1
 
     async with engine.begin() as conn:
         await conn.run_sync(target_metadata.drop_all)

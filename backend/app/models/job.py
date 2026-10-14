@@ -64,8 +64,8 @@ class Job(Base):
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
-    company_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("companies.id"), nullable=False, index=True
+    company_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("companies.id"), nullable=True, index=True
     )
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -101,6 +101,7 @@ class Job(Base):
         nullable=False,
     )
     external_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    dedup_key: Mapped[str] = mapped_column(String(64), nullable=False)
     source_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     posted_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
@@ -121,7 +122,7 @@ class Job(Base):
         DateTime(timezone=True), onupdate=func.now(), nullable=True
     )
 
-    company: Mapped["Company"] = relationship(  # noqa: F821
+    company: Mapped["Company | None"] = relationship(  # noqa: F821
         back_populates="jobs"
     )
 
@@ -131,5 +132,6 @@ class Job(Base):
 
     __table_args__ = (
         UniqueConstraint("source", "external_id", name="uq_job_source_external_id"),
+        UniqueConstraint("source", "dedup_key", name="uq_job_source_dedup_key"),
         Index("ix_job_source_scraped_at", "source", "scraped_at"),
     )

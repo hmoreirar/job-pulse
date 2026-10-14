@@ -65,6 +65,7 @@ Instructions for AI assistants working on this project.
 - Frontend (React + Vite): listado de empleos con búsqueda, filtros, orden y paginación
 - CI/CD: workflows para backend (ruff + pytest contra PostgreSQL), frontend (typecheck + build) y scraper (ruff + pytest)
 - Security: API key (`X-API-Key`) obligatoria en mutaciones, CORS configurable por env, `DEBUG=false` por defecto
+- Integridad: `dedup_key` en jobs (`UNIQUE(source, dedup_key)`), `companies.name` único con upsert atómico, migración `0002` con dedupe y backfill, API devuelve 409 en conflictos
 
 ### Pending
 - Scraper externo (`/scraper`) con Playwright
