@@ -1,5 +1,7 @@
 from functools import lru_cache
+from pathlib import Path
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -14,6 +16,26 @@ class Settings(BaseSettings):
     DATABASE_URL: str
     API_KEYS: str = ""
     CORS_ORIGINS: str = ""
+    STATIC_DIR: str = ""
+
+    @field_validator("DATABASE_URL", mode="before")
+    @classmethod
+    def _normalize_database_url(cls, value: str) -> str:
+        if not isinstance(value, str) or not value:
+            return value
+        url = value
+        for scheme in ("postgres://", "postgresql://"):
+            if url.startswith(scheme):
+                url = url.replace(scheme, "postgresql+psycopg://", 1)
+                break
+        is_local = "localhost" in url or "127.0.0.1" in url
+        if (
+            url.startswith("postgresql+psycopg://")
+            and "sslmode=" not in url
+            and not is_local
+        ):
+            url += "?sslmode=require"
+        return url
 
     @property
     def api_keys(self) -> frozenset[str]:
@@ -24,6 +46,10 @@ class Settings(BaseSettings):
         return [
             origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()
         ]
+
+    @property
+    def static_dir(self) -> Path | None:
+        return Path(self.STATIC_DIR) if self.STATIC_DIR else None
 
 
 @lru_cache
