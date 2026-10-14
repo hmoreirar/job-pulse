@@ -145,6 +145,28 @@ class TestScraperDeduplication:
         job = (await session.execute(select(Job))).scalars().one()
         assert job.company_id is None
 
+    async def test_raw_data_drops_raw_description(self, session):
+        service = ScraperService(session)
+        raw = {
+            "id": "raw-1",
+            "attributes": {"title": "T", "description": "<p>huge payload</p>"},
+        }
+        await service.persist(
+            [
+                JobData(
+                    title="Raw",
+                    company_name="RawCo",
+                    source=Source.GETONBOARD,
+                    raw_data=raw,
+                )
+            ]
+        )
+
+        job = (await session.execute(select(Job))).scalars().one()
+        assert "description" not in job.raw_data["attributes"]
+        assert job.raw_data["attributes"]["title"] == "T"
+        assert raw["attributes"]["description"] == "<p>huge payload</p>"
+
 
 class TestConflictAPI:
     def test_duplicate_company_name_returns_409(self, client, clean_db):

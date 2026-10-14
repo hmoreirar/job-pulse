@@ -13,6 +13,18 @@ from app.scrapers.schemas import JobData
 logger = logging.getLogger(__name__)
 
 
+def _trim_raw_data(raw_data: dict | None) -> dict | None:
+    if raw_data is None:
+        return None
+    trimmed = dict(raw_data)
+    attributes = trimmed.get("attributes")
+    if isinstance(attributes, dict):
+        trimmed["attributes"] = {
+            key: value for key, value in attributes.items() if key != "description"
+        }
+    return trimmed
+
+
 class ScraperService:
     def __init__(self, db: AsyncSession):
         self.db = db
@@ -63,7 +75,7 @@ class ScraperService:
             source_url=item.source_url,
             posted_at=item.posted_at,
             scraped_at=now,
-            raw_data=item.raw_data,
+            raw_data=_trim_raw_data(item.raw_data),
             is_active=True,
         )
 
