@@ -39,9 +39,10 @@ To point the proxy at a different backend (e.g. `VITE_API_PROXY_TARGET=http://12
 
 ```
 src/
-├── api/          # HTTP client and API calls
-├── components/   # React components (JobList, JobCard, JobFilters, Pagination)
-├── hooks/        # Data fetching hooks
+├── api/          # HTTP client and API calls (jobs, stats)
+├── components/   # React components (JobList, JobCard, JobDetail, JobMeta, JobFilters,
+│                 # Pagination, StatsDashboard, StatsBarChart)
+├── hooks/        # Data fetching hooks (useJobs, useStats)
 ├── lib/          # Labels and formatting helpers
 ├── styles/       # Global styles
 ├── test/         # Shared fixtures for tests

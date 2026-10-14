@@ -1,21 +1,39 @@
+import type { Job, JobListResponse } from '../types/job'
 import { JobCard } from './JobCard'
 import { Pagination } from './Pagination'
-import type { JobListResponse } from '../types/job'
 
 interface JobListProps {
   data: JobListResponse | null
   loading: boolean
   error: string | null
   onPageChange: (page: number) => void
+  onSelect?: (job: Job) => void
+  onRetry?: () => void
 }
 
-export function JobList({ data, loading, error, onPageChange }: JobListProps) {
+export function JobList({
+  data,
+  loading,
+  error,
+  onPageChange,
+  onSelect,
+  onRetry,
+}: JobListProps) {
   if (loading) {
     return <p className="job-list-status">Cargando ofertas...</p>
   }
 
   if (error) {
-    return <p className="job-list-status job-list-error">{error}</p>
+    return (
+      <div className="job-list-status job-list-error">
+        <p>{error}</p>
+        {onRetry && (
+          <button type="button" className="button-secondary" onClick={onRetry}>
+            Reintentar
+          </button>
+        )}
+      </div>
+    )
   }
 
   if (!data || data.items.length === 0) {
@@ -26,7 +44,7 @@ export function JobList({ data, loading, error, onPageChange }: JobListProps) {
     <>
       <div className="job-list">
         {data.items.map((job) => (
-          <JobCard key={job.id} job={job} />
+          <JobCard key={job.id} job={job} onSelect={onSelect} />
         ))}
       </div>
       <Pagination
