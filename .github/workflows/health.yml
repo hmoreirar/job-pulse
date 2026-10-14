@@ -1,0 +1,34 @@
+name: Health check
+
+on:
+  schedule:
+    - cron: "0 8 * * *"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+jobs:
+  health:
+    name: Probe health endpoint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe
+        id: probe
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          if curl -fsS --max-time 60 "$APP_URL/api/v1/health" > /dev/null; then
+            echo "healthy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "healthy=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Open issue when unhealthy
+        if: steps.probe.outputs.healthy == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create \
+            --title "JobPulse health check failed" \
+            --body "GET ${{ vars.APP_URL }}/api/v1/health failed at $(date -u +%FT%TZ)." \
+            --repo "$GITHUB_REPOSITORY" || true
