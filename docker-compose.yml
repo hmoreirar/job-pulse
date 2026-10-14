@@ -17,27 +17,43 @@ services:
       timeout: 5s
       retries: 5
 
-  # Backend API
-  # backend:
-  #   build: ./backend
-  #   ports:
-  #     - "8000:8000"
-  #   depends_on:
-  #     - postgres
+  backend:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql+psycopg://jobpulse:${POSTGRES_PASSWORD:-jobpulse}@postgres:5432/jobpulse
+      API_KEYS: ${API_KEYS:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      ENVIRONMENT: production
+    command: >
+      sh -c "uv run alembic upgrade head &&
+             uv run uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health')\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
-  # Frontend application
-  # frontend:
-  #   build: ./frontend
-  #   ports:
-  #     - "5173:5173"
-  #   depends_on:
-  #     - backend
+  frontend:
+    build: ./frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
 
-  # Scraper workers
-  # scraper:
-  #   build: ./scraper
-  #   depends_on:
-  #     - postgres
+  scraper:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql+psycopg://jobpulse:${POSTGRES_PASSWORD:-jobpulse}@postgres:5432/jobpulse
+    command: ["uv", "run", "python", "-m", "app.scrapers.getonboard"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    profiles: ["scraping"]
 
 volumes:
   postgres_data:
