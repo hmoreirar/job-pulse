@@ -74,6 +74,8 @@ Instructions for AI assistants working on this project.
 - `raw_data` sin descripción HTML cruda (recortada al persistir)
 - Scraper en modo loop (`--loop --interval`) como servicio compose, con desactivación de bajas: jobs no vistos en el feed → `is_active=false`, re-aparición reactiva
 - Frontend: dashboard de estadísticas (barras CSS, sin dependencias) y vista detalle de oferta con navegación por estado (sin router)
+- Deploy free tier: `Dockerfile` de raíz (frontend + backend en un servicio), `render.yaml`, cron de scraping/backup/health en GitHub Actions — guía en `docs/DEPLOY.md`
+- Frontend servido por FastAPI (`STATIC_DIR` + SPA fallback); `DATABASE_URL` normalizado (`postgres://` → `postgresql+psycopg://`, `sslmode=require` remoto)
 - Security: API key (`X-API-Key`) obligatoria en mutaciones, CORS configurable por env, `DEBUG=false` por defecto
 - Integridad: `dedup_key` en jobs (`UNIQUE(source, dedup_key)`), `companies.name` único con upsert atómico, migración `0002` con dedupe y backfill, API devuelve 409 en conflictos
 - Scraper: HTTP async (`httpx`) con reintentos/backoff, tope de paginación, `User-Agent` propio; engine lazy sin fallos silenciosos; `alembic check` automatizado (sin drift modelos/migraciones)
