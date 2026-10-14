@@ -168,6 +168,135 @@ class TestScraperDeduplication:
         assert raw["attributes"]["description"] == "<p>huge payload</p>"
 
 
+class TestDeactivation:
+    async def test_persist_returns_seen_dedup_keys(self, session):
+        service = ScraperService(session)
+        seen = await service.persist(
+            [
+                JobData(
+                    title="One",
+                    company_name="DeactCo",
+                    source=Source.GETONBOARD,
+                    external_id="one-1",
+                ),
+                JobData(
+                    title="Two",
+                    company_name="DeactCo",
+                    source=Source.GETONBOARD,
+                    external_id="two-2",
+                ),
+            ]
+        )
+        assert len(seen) == 2
+
+    async def test_unseen_jobs_are_deactivated(self, session):
+        service = ScraperService(session)
+        await service.persist(
+            [
+                JobData(
+                    title="Kept",
+                    company_name="DeactCo",
+                    source=Source.GETONBOARD,
+                    external_id="k-1",
+                ),
+                JobData(
+                    title="Gone",
+                    company_name="DeactCo",
+                    source=Source.GETONBOARD,
+                    external_id="g-1",
+                ),
+            ]
+        )
+        kept_key = compute_dedup_key(
+            source="getonboard",
+            external_id="k-1",
+            source_url=None,
+            title="Kept",
+            company_id=None,
+            posted_at=None,
+        )
+
+        deactivated = await service.mark_missing_inactive(Source.GETONBOARD, {kept_key})
+        assert deactivated == 1
+
+        jobs = {
+            job.external_id: job
+            for job in (await session.execute(select(Job))).scalars().all()
+        }
+        assert jobs["k-1"].is_active is True
+        assert jobs["g-1"].is_active is False
+
+    async def test_empty_batch_deactivates_nothing(self, session):
+        service = ScraperService(session)
+        await service.persist(
+            [
+                JobData(
+                    title="Solo",
+                    company_name="DeactCo",
+                    source=Source.GETONBOARD,
+                    external_id="s-1",
+                )
+            ]
+        )
+
+        deactivated = await service.mark_missing_inactive(Source.GETONBOARD, set())
+        assert deactivated == 0
+
+        job = (await session.execute(select(Job))).scalars().one()
+        assert job.is_active is True
+
+    async def test_other_sources_are_untouched(self, session):
+        service = ScraperService(session)
+        await service.persist(
+            [
+                JobData(
+                    title="GO",
+                    company_name="DeactCo",
+                    source=Source.GETONBOARD,
+                    external_id="go-1",
+                ),
+                JobData(
+                    title="LI",
+                    company_name="DeactCo",
+                    source=Source.LINKEDIN,
+                    external_id="li-1",
+                ),
+            ]
+        )
+
+        deactivated = await service.mark_missing_inactive(
+            Source.GETONBOARD, {"unknown-key"}
+        )
+        assert deactivated == 1
+
+        jobs = {
+            job.source: job
+            for job in (await session.execute(select(Job))).scalars().all()
+        }
+        assert jobs[Source.GETONBOARD].is_active is False
+        assert jobs[Source.LINKEDIN].is_active is True
+
+    async def test_reappearing_job_is_reactivated(self, session):
+        service = ScraperService(session)
+        data = [
+            JobData(
+                title="Back",
+                company_name="DeactCo",
+                source=Source.GETONBOARD,
+                external_id="b-1",
+            )
+        ]
+        seen = await service.persist(data)
+        await service.mark_missing_inactive(Source.GETONBOARD, {"other-key"})
+        job = (await session.execute(select(Job))).scalars().one()
+        assert job.is_active is False
+
+        await service.persist(data)
+        await service.mark_missing_inactive(Source.GETONBOARD, seen)
+        job = (await session.execute(select(Job))).scalars().one()
+        assert job.is_active is True
+
+
 class TestConflictAPI:
     def test_duplicate_company_name_returns_409(self, client, clean_db):
         first = client.post("/api/v1/companies", json={"name": "Dup"})

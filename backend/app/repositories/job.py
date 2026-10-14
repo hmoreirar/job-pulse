@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.orm import selectinload
 
 from app.models.company import Company
@@ -63,6 +63,24 @@ class JobRepository(RepositoryBase[Job, JobCreate, JobUpdate]):
         stmt = select(Job).where(Job.scraped_at >= since).limit(limit)
         result = await self.db.execute(stmt)
         return list(result.scalars().all())
+
+    async def deactivate_missing(
+        self, source: Source, seen_dedup_keys: set[str]
+    ) -> int:
+        if not seen_dedup_keys:
+            return 0
+        stmt = (
+            update(Job)
+            .where(
+                Job.source == source,
+                Job.is_active.is_(True),
+                Job.dedup_key.not_in(seen_dedup_keys),
+            )
+            .values(is_active=False)
+        )
+        result = await self.db.execute(stmt)
+        await self.db.flush()
+        return result.rowcount
 
     async def search(self, filters: JobSearchFilters) -> tuple[list[Job], int]:
         conditions: list = []

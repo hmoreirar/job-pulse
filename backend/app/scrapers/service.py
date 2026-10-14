@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.company import Company
-from app.models.job import Job
+from app.models.job import Job, Source
 from app.repositories.company import CompanyRepository
 from app.repositories.job import JobRepository
 from app.schemas.job import JobCreate, JobUpdate
@@ -31,15 +31,17 @@ class ScraperService:
         self.company_repo = CompanyRepository(Company, db)
         self.job_repo = JobRepository(Job, db)
 
-    async def persist(self, data: list[JobData]) -> None:
+    async def persist(self, data: list[JobData]) -> set[str]:
         inserted = 0
         updated = 0
         failed = 0
+        seen: set[str] = set()
 
         for item in data:
             try:
                 company = await self._resolve_company(item)
-                is_new = await self._upsert_job(company, item)
+                is_new, dedup_key = await self._upsert_job(company, item)
+                seen.add(dedup_key)
                 if is_new:
                     inserted += 1
                 else:
@@ -51,13 +53,26 @@ class ScraperService:
         await self.db.commit()
 
         logger.info("Inserted: %d  Updated: %d  Failed: %d", inserted, updated, failed)
+        return seen
+
+    async def mark_missing_inactive(
+        self, source: Source, seen_dedup_keys: set[str]
+    ) -> int:
+        if not seen_dedup_keys:
+            logger.warning("Empty batch for %s; skipping deactivation", source)
+            return 0
+        deactivated = await self.job_repo.deactivate_missing(source, seen_dedup_keys)
+        await self.db.commit()
+        return deactivated
 
     async def _resolve_company(self, item: JobData) -> Company | None:
         if not item.company_name:
             return None
         return await self.company_repo.get_or_create_by_name(item.company_name)
 
-    async def _upsert_job(self, company: Company | None, item: JobData) -> bool:
+    async def _upsert_job(
+        self, company: Company | None, item: JobData
+    ) -> tuple[bool, str]:
         now = datetime.now(timezone.utc)
 
         create_data = JobCreate(
@@ -99,7 +114,7 @@ class ScraperService:
                 is_active=True,
             )
             await self.job_repo.update(existing, update_data)
-            return False
+            return False, create_data.dedup_key
 
         await self.job_repo.create(create_data)
-        return True
+        return True, create_data.dedup_key
