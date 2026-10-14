@@ -5,6 +5,7 @@ from decimal import Decimal
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.security import require_api_key
 from app.db.session import get_db
 from app.models.job import Job, Source, EmploymentType, ExperienceLevel
 from app.repositories.job import JobRepository
@@ -24,7 +25,12 @@ def get_job_repo(db: AsyncSession = Depends(get_db)) -> JobRepository:
     return JobRepository(Job, db)
 
 
-@router.post("", response_model=JobResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=JobResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_api_key)],
+)
 async def create_job(
     data: JobCreate,
     repo: JobRepository = Depends(get_job_repo),
@@ -103,7 +109,11 @@ async def get_job(
     return job
 
 
-@router.patch("/{job_id}", response_model=JobResponse)
+@router.patch(
+    "/{job_id}",
+    response_model=JobResponse,
+    dependencies=[Depends(require_api_key)],
+)
 async def update_job(
     job_id: uuid.UUID,
     data: JobUpdate,
@@ -117,7 +127,11 @@ async def update_job(
     return await repo.update(job, data)
 
 
-@router.delete("/{job_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{job_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_api_key)],
+)
 async def delete_job(
     job_id: uuid.UUID,
     repo: JobRepository = Depends(get_job_repo),

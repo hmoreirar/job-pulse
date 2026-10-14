@@ -3,6 +3,7 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.security import require_api_key
 from app.db.session import get_db
 from app.models.company import Company
 from app.repositories.company import CompanyRepository
@@ -15,7 +16,12 @@ def get_company_repo(db: AsyncSession = Depends(get_db)) -> CompanyRepository:
     return CompanyRepository(Company, db)
 
 
-@router.post("", response_model=CompanyResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=CompanyResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_api_key)],
+)
 async def create_company(
     data: CompanyCreate,
     repo: CompanyRepository = Depends(get_company_repo),
@@ -45,7 +51,11 @@ async def get_company(
     return company
 
 
-@router.patch("/{company_id}", response_model=CompanyResponse)
+@router.patch(
+    "/{company_id}",
+    response_model=CompanyResponse,
+    dependencies=[Depends(require_api_key)],
+)
 async def update_company(
     company_id: uuid.UUID,
     data: CompanyUpdate,
@@ -59,7 +69,11 @@ async def update_company(
     return await repo.update(company, data)
 
 
-@router.delete("/{company_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{company_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_api_key)],
+)
 async def delete_company(
     company_id: uuid.UUID,
     repo: CompanyRepository = Depends(get_company_repo),

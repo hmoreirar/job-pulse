@@ -13,6 +13,28 @@ uv run uvicorn app.main:create_app --factory --reload
 
 Open http://localhost:8000/docs for interactive documentation.
 
+## Configuration
+
+Environment variables (or `backend/.env`):
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `DATABASE_URL` | required | PostgreSQL connection string |
+| `API_KEYS` | `""` | Comma-separated keys for write operations. Mutations return 401 when empty. |
+| `CORS_ORIGINS` | `""` | Comma-separated allowed origins. No CORS headers when empty. |
+| `DEBUG` | `false` | Debug mode |
+| `ENVIRONMENT` | `development` | Environment name |
+
+Read endpoints are public. `POST`, `PATCH` and `DELETE` on `/api/v1/jobs` and
+`/api/v1/companies` require the `X-API-Key` header:
+
+```bash
+curl -X POST http://localhost:8000/api/v1/companies \
+  -H "X-API-Key: $API_KEYS" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Acme"}'
+```
+
 ## Tests
 
 ```bash

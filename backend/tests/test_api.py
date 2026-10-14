@@ -1,29 +1,4 @@
-import asyncio
 import uuid
-
-import pytest
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import create_async_engine
-
-from app.models import target_metadata
-from tests.config import TEST_DATABASE_URL
-
-
-@pytest.fixture
-def clean_db():
-    def _clean() -> None:
-        async def run() -> None:
-            engine = create_async_engine(TEST_DATABASE_URL)
-            async with engine.begin() as conn:
-                await conn.run_sync(target_metadata.create_all)
-                await conn.execute(text("TRUNCATE TABLE jobs, companies"))
-            await engine.dispose()
-
-        asyncio.run(run())
-
-    _clean()
-    yield
-    _clean()
 
 
 class TestCompanyAPI:

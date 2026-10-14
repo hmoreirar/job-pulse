@@ -64,6 +64,7 @@ Instructions for AI assistants working on this project.
 - Scraper GetOnBoard integrado en backend (`app/scrapers/`), con servicio de persistencia
 - Frontend (React + Vite): listado de empleos con búsqueda, filtros, orden y paginación
 - CI/CD: workflows para backend (ruff + pytest contra PostgreSQL), frontend (typecheck + build) y scraper (ruff + pytest)
+- Security: API key (`X-API-Key`) obligatoria en mutaciones, CORS configurable por env, `DEBUG=false` por defecto
 
 ### Pending
 - Scraper externo (`/scraper`) con Playwright
