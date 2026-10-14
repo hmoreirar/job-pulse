@@ -1,3 +1,4 @@
+import argparse
 import asyncio
 import logging
 import re
@@ -244,18 +245,44 @@ async def _run() -> None:
     factory = get_session_factory()
     async with factory() as session:
         service = ScraperService(session)
-        await service.persist(data)
+        seen = await service.persist(data)
+        deactivated = await service.mark_missing_inactive(Source.GETONBOARD, seen)
+        logger.info("Deactivated: %d", deactivated)
 
     logger.info("Done in %.1f s", time.perf_counter() - start)
 
 
+async def _loop(interval: int) -> None:  # pragma: no cover - long running loop
+    while True:
+        await _run()
+        logger.info("Sleeping %d s until next run", interval)
+        await asyncio.sleep(interval)
+
+
 def main() -> None:  # pragma: no cover - CLI entry point
+    parser = argparse.ArgumentParser(description="GetOnBoard scraper")
+    parser.add_argument(
+        "--loop",
+        action="store_true",
+        help="run forever, scraping every --interval seconds",
+    )
+    parser.add_argument(
+        "--interval",
+        type=int,
+        default=3600,
+        help="seconds between runs in --loop mode (default: 3600)",
+    )
+    args = parser.parse_args()
+
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s  %(levelname)-8s  %(message)s",
         datefmt="%H:%M:%S",
     )
-    asyncio.run(_run())
+    if args.loop:
+        asyncio.run(_loop(args.interval))
+    else:
+        asyncio.run(_run())
 
 
 if __name__ == "__main__":

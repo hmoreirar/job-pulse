@@ -45,6 +45,24 @@ deduplicated per source via `dedup_key` (derived from `external_id`,
 source/experience/employment type, salary min/avg/max (avg = mean midpoint),
 top companies and jobs posted in the last 30 days.
 
+## Scraper
+
+One-shot run (seeds the database with the full GetOnBoard feed):
+
+```bash
+uv run python -m app.scrapers.getonboard
+```
+
+Daemon mode (used by the `scraper` compose service):
+
+```bash
+uv run python -m app.scrapers.getonboard --loop --interval 3600
+```
+
+Each run upserts every job in the feed and then deactivates (`is_active=false`)
+the jobs of that source that were not seen in the batch. Jobs that reappear are
+reactivated automatically. An empty batch never deactivates anything.
+
 ## Tests
 
 ```bash
