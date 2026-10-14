@@ -5,7 +5,7 @@ Instructions for AI assistants working on this project.
 ## Stack
 
 - Backend: Python 3.13 + uv
-- Frontend: Node 24 LTS + pnpm
+- Frontend: Node 24 LTS + npm
 - Scraper: Python 3.13 + uv
 - Containers: Docker Compose
 
@@ -23,6 +23,8 @@ Instructions for AI assistants working on this project.
 - Format (Python): `ruff format .`
 - Test (backend): `uv run pytest`
 - Test (scraper): `uv run pytest`
+- Lint (frontend): `npm run lint` (en `/frontend`)
+- Test (frontend): `npm test` (en `/frontend`)
 
 ## Project Structure
 
@@ -53,7 +55,9 @@ Instructions for AI assistants working on this project.
 - Backend: FastAPI + create_app() factory, /api/v1/health endpoint
 - Persistence: SQLAlchemy 2 async, psycopg, Alembic async, PostgreSQL in Docker
 - Database engine: session.py (create_engine, get_db), lifespan with dispose
-- Tests: health (3), database connection (1), repositories (6), scrapers (3) — all passing
+- Tests: 159 backend (pytest, PostgreSQL real, cobertura 93%) + 25 frontend (Vitest + Testing Library) — all passing
+- Test tooling frontend: Vitest, jsdom, Testing Library, ESLint (typescript-eslint + react-hooks)
+- CI gates: cobertura backend mínimo 90%, lint + test + build + audit de dependencias en frontend
 - Settings: DATABASE_URL required, injected via create_app(settings)
 - Declarative base: Base(DeclarativeBase) in app/db/base.py
 - ORM models: `Company` y `Job` con enums (`EmploymentType`, `ExperienceLevel`, `Source`), relaciones e indices (`app/models/`)
@@ -64,6 +68,7 @@ Instructions for AI assistants working on this project.
 - Scraper GetOnBoard integrado en backend (`app/scrapers/`), con servicio de persistencia
 - Frontend (React + Vite): listado de empleos con búsqueda, filtros, orden y paginación
 - CI/CD: workflows para backend (ruff + pytest contra PostgreSQL), frontend (typecheck + build) y scraper (ruff + pytest)
+- Docker: `backend/Dockerfile` funcional; compose con PostgreSQL activo (servicios backend/frontend/scraper aún comentados)
 - Security: API key (`X-API-Key`) obligatoria en mutaciones, CORS configurable por env, `DEBUG=false` por defecto
 - Integridad: `dedup_key` en jobs (`UNIQUE(source, dedup_key)`), `companies.name` único con upsert atómico, migración `0002` con dedupe y backfill, API devuelve 409 en conflictos
 - Scraper: HTTP async (`httpx`) con reintentos/backoff, tope de paginación, `User-Agent` propio; engine lazy sin fallos silenciosos; `alembic check` automatizado (sin drift modelos/migraciones)

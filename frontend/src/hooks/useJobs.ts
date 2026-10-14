@@ -25,7 +25,7 @@ export function useJobs(filters: JobFilters): UseJobsResult {
     setLoading(true)
     setError(null)
 
-    listJobs(filters)
+    listJobs(JSON.parse(filtersKey) as JobFilters)
       .then((result) => {
         if (!cancelled) {
           setData(result)
