@@ -4,11 +4,10 @@ from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.deps import get_job_repo
 from app.core.security import require_api_key
-from app.db.session import get_db
-from app.models.job import Job, Source, EmploymentType, ExperienceLevel
+from app.models.job import Source, EmploymentType, ExperienceLevel
 from app.repositories.job import JobRepository
 from app.schemas.job import (
     JobCreate,
@@ -20,10 +19,6 @@ from app.schemas.job import (
 )
 
 router = APIRouter()
-
-
-def get_job_repo(db: AsyncSession = Depends(get_db)) -> JobRepository:
-    return JobRepository(Job, db)
 
 
 @router.post(

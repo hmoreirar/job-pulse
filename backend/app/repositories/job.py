@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import selectinload
@@ -136,3 +136,71 @@ class JobRepository(RepositoryBase[Job, JobCreate, JobUpdate]):
         items = list(result.scalars().all())
 
         return items, total
+
+    async def stats(self) -> dict:
+        total = await self.db.scalar(select(func.count()).select_from(Job)) or 0
+        active = (
+            await self.db.scalar(
+                select(func.count()).select_from(Job).where(Job.is_active.is_(True))
+            )
+            or 0
+        )
+
+        async def group_counts(column) -> dict[str, int]:
+            rows = await self.db.execute(
+                select(column, func.count()).where(column.is_not(None)).group_by(column)
+            )
+            return {str(key): count for key, count in rows.all()}
+
+        salary_row = (
+            await self.db.execute(
+                select(
+                    func.min(Job.salary_min),
+                    func.avg((Job.salary_min + Job.salary_max) / 2),
+                    func.max(Job.salary_max),
+                )
+            )
+        ).one()
+        salary_count = (
+            await self.db.scalar(
+                select(func.count())
+                .select_from(Job)
+                .where(or_(Job.salary_min.is_not(None), Job.salary_max.is_not(None)))
+            )
+            or 0
+        )
+
+        top_rows = await self.db.execute(
+            select(Company.name, func.count(Job.id).label("job_count"))
+            .join(Job, Job.company_id == Company.id)
+            .group_by(Company.name)
+            .order_by(func.count(Job.id).desc())
+            .limit(10)
+        )
+        top_companies = [
+            {"name": name, "job_count": count} for name, count in top_rows.all()
+        ]
+
+        since = datetime.now(timezone.utc) - timedelta(days=30)
+        recent = (
+            await self.db.scalar(
+                select(func.count()).select_from(Job).where(Job.posted_at >= since)
+            )
+            or 0
+        )
+
+        return {
+            "total_jobs": total,
+            "active_jobs": active,
+            "jobs_by_source": await group_counts(Job.source),
+            "jobs_by_experience_level": await group_counts(Job.experience_level),
+            "jobs_by_employment_type": await group_counts(Job.employment_type),
+            "salary": {
+                "min": salary_row[0],
+                "avg": salary_row[1],
+                "max": salary_row[2],
+                "count": salary_count,
+            },
+            "top_companies": top_companies,
+            "posted_last_30_days": recent,
+        }
