@@ -22,6 +22,18 @@ depends_on: str | Sequence[str] | None = None
 def upgrade() -> None:
     bind = op.get_bind()
 
+    op.alter_column("jobs", "company_id", nullable=True)
+    op.alter_column(
+        "jobs",
+        "raw_data",
+        comment=(
+            "Uso exclusivo para almacenar la respuesta original del scraper. "
+            "No debe utilizarse como fuente principal para consultas de la aplicacion."
+        ),
+    )
+    op.drop_index("ix_jobs_source_scraped_at", table_name="jobs")
+    op.create_index("ix_job_source_scraped_at", "jobs", ["source", "scraped_at"])
+
     bind.execute(
         sa.text(
             """
@@ -93,3 +105,7 @@ def downgrade() -> None:
     op.drop_column("jobs", "dedup_key")
     op.drop_constraint("uq_companies_name", "companies", type_="unique")
     op.create_index("ix_companies_name", "companies", ["name"])
+    op.drop_index("ix_job_source_scraped_at", table_name="jobs")
+    op.create_index("ix_jobs_source_scraped_at", "jobs", ["source", "scraped_at"])
+    op.alter_column("jobs", "raw_data", comment=None)
+    op.alter_column("jobs", "company_id", nullable=False)

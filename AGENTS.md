@@ -66,6 +66,7 @@ Instructions for AI assistants working on this project.
 - CI/CD: workflows para backend (ruff + pytest contra PostgreSQL), frontend (typecheck + build) y scraper (ruff + pytest)
 - Security: API key (`X-API-Key`) obligatoria en mutaciones, CORS configurable por env, `DEBUG=false` por defecto
 - Integridad: `dedup_key` en jobs (`UNIQUE(source, dedup_key)`), `companies.name` único con upsert atómico, migración `0002` con dedupe y backfill, API devuelve 409 en conflictos
+- Scraper: HTTP async (`httpx`) con reintentos/backoff, tope de paginación, `User-Agent` propio; engine lazy sin fallos silenciosos; `alembic check` automatizado (sin drift modelos/migraciones)
 
 ### Pending
 - Scraper externo (`/scraper`) con Playwright

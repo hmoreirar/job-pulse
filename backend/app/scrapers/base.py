@@ -8,7 +8,7 @@ class BaseScraper(ABC):
     source: Source
 
     @abstractmethod
-    def fetch(self) -> list[dict]: ...
+    async def fetch(self) -> list[dict]: ...
 
     @abstractmethod
     def parse(self, raw: list[dict]) -> list[dict]: ...
@@ -16,7 +16,7 @@ class BaseScraper(ABC):
     @abstractmethod
     def normalize(self, parsed: list[dict]) -> list[JobData]: ...
 
-    def scrape(self) -> list[JobData]:
-        raw = self.fetch()
+    async def scrape(self) -> list[JobData]:
+        raw = await self.fetch()
         parsed = self.parse(raw)
         return self.normalize(parsed)

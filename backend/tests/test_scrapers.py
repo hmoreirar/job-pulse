@@ -1,10 +1,14 @@
+import asyncio
 from datetime import datetime, timezone
 from decimal import Decimal
 
+import httpx
 import pytest
+import respx
 
 from app.models.job import ExperienceLevel, Source
 from app.scrapers.getonboard import (
+    API_BASE,
     GetOnBoardScraper,
     _build_company_map,
     _strip_html,
@@ -504,8 +508,12 @@ def test_load_seniorities(monkeypatch):
             {"id": 2, "type": "seniority", "attributes": {"name": "Senior"}},
         ]
     }
-    monkeypatch.setattr(getonboard_module, "_request", lambda url: fake_data)
-    result = scraper._load_seniorities()
+
+    async def fake_request(client, url):
+        return fake_data
+
+    monkeypatch.setattr(getonboard_module, "_request", fake_request)
+    result = asyncio.run(scraper._load_seniorities(None))
     assert result == {
         1: ExperienceLevel.INTERN,
         2: ExperienceLevel.SENIOR,
@@ -521,11 +529,157 @@ def test_seniorities_are_cached(monkeypatch):
         "data": [{"id": 1, "type": "seniority", "attributes": {"name": "Intern"}}]
     }
 
-    def fake_request(url):
+    async def fake_request(client, url):
         calls["count"] += 1
         return fake_data
 
     monkeypatch.setattr(getonboard_module, "_request", fake_request)
-    scraper._load_seniorities()
-    scraper._load_seniorities()
+    asyncio.run(scraper._load_seniorities(None))
+    asyncio.run(scraper._load_seniorities(None))
     assert calls["count"] == 1
+
+
+class TestGetOnBoardFetch:
+    @pytest.fixture(autouse=True)
+    def _no_backoff(self, monkeypatch):
+        import app.scrapers.getonboard as getonboard_module
+
+        monkeypatch.setattr(getonboard_module, "RETRY_BACKOFF", 0)
+
+    @pytest.mark.asyncio
+    async def test_retries_server_errors_then_succeeds(self):
+        scraper = GetOnBoardScraper()
+        with respx.mock:
+            respx.get(f"{API_BASE}/seniorities").respond(json=SAMPLE_SENIORITIES)
+            jobs_route = respx.get(f"{API_BASE}/search/jobs").mock(
+                side_effect=[
+                    httpx.Response(500),
+                    httpx.Response(
+                        200,
+                        json={
+                            "data": [SAMPLE_JOB],
+                            "included": INCLUDED_COMPANIES,
+                            "meta": {"total_pages": 1},
+                        },
+                    ),
+                ]
+            )
+            jobs = await scraper.fetch()
+
+        assert jobs_route.call_count == 2
+        assert len(jobs) == 1
+        assert jobs[0]["_company_name"] == "Empresa Tech"
+
+    @pytest.mark.asyncio
+    async def test_client_errors_fail_without_retry(self):
+        scraper = GetOnBoardScraper()
+        with respx.mock:
+            respx.get(f"{API_BASE}/seniorities").respond(json=SAMPLE_SENIORITIES)
+            jobs_route = respx.get(f"{API_BASE}/search/jobs").mock(
+                return_value=httpx.Response(404)
+            )
+            with pytest.raises(httpx.HTTPStatusError):
+                await scraper.fetch()
+
+        assert jobs_route.call_count == 1
+
+    @pytest.mark.asyncio
+    async def test_persistent_server_error_raises_after_retries(self):
+        scraper = GetOnBoardScraper()
+        with respx.mock:
+            respx.get(f"{API_BASE}/seniorities").respond(json=SAMPLE_SENIORITIES)
+            jobs_route = respx.get(f"{API_BASE}/search/jobs").mock(
+                return_value=httpx.Response(500)
+            )
+            with pytest.raises(httpx.HTTPStatusError):
+                await scraper.fetch()
+
+        assert jobs_route.call_count == 3
+
+    @pytest.mark.asyncio
+    async def test_network_errors_are_retried(self):
+        scraper = GetOnBoardScraper()
+        with respx.mock:
+            respx.get(f"{API_BASE}/seniorities").respond(json=SAMPLE_SENIORITIES)
+            jobs_route = respx.get(f"{API_BASE}/search/jobs").mock(
+                side_effect=httpx.ConnectTimeout("boom")
+            )
+            with pytest.raises(httpx.TransportError):
+                await scraper.fetch()
+
+        assert jobs_route.call_count == 3
+
+    @pytest.mark.asyncio
+    async def test_pagination_stops_at_max_pages(self):
+        scraper = GetOnBoardScraper(max_pages=3)
+        with respx.mock:
+            respx.get(f"{API_BASE}/seniorities").respond(json=SAMPLE_SENIORITIES)
+            jobs_route = respx.get(f"{API_BASE}/search/jobs").mock(
+                return_value=httpx.Response(
+                    200, json={"data": [], "meta": {"total_pages": 9999}}
+                )
+            )
+            jobs = await scraper.fetch()
+
+        assert jobs == []
+        assert jobs_route.call_count == 3
+
+    @pytest.mark.asyncio
+    async def test_pagination_collects_all_pages(self):
+        scraper = GetOnBoardScraper()
+        with respx.mock:
+            respx.get(f"{API_BASE}/seniorities").respond(json=SAMPLE_SENIORITIES)
+            jobs_route = respx.get(f"{API_BASE}/search/jobs").mock(
+                side_effect=[
+                    httpx.Response(
+                        200,
+                        json={"data": [SAMPLE_JOB], "meta": {"total_pages": 2}},
+                    ),
+                    httpx.Response(
+                        200,
+                        json={"data": [SAMPLE_JOB], "meta": {"total_pages": 2}},
+                    ),
+                ]
+            )
+            jobs = await scraper.fetch()
+
+        assert len(jobs) == 2
+        assert jobs_route.call_count == 2
+
+    @pytest.mark.asyncio
+    async def test_requests_send_user_agent(self):
+        scraper = GetOnBoardScraper(max_pages=1)
+        with respx.mock:
+            seniorities_route = respx.get(f"{API_BASE}/seniorities").respond(
+                json=SAMPLE_SENIORITIES
+            )
+            respx.get(f"{API_BASE}/search/jobs").mock(
+                return_value=httpx.Response(
+                    200, json={"data": [], "meta": {"total_pages": 1}}
+                )
+            )
+            await scraper.fetch()
+
+        request = seniorities_route.calls[0].request
+        assert request.headers["User-Agent"] == "JobPulse/0.1"
+
+    @pytest.mark.asyncio
+    async def test_scrape_end_to_end(self):
+        scraper = GetOnBoardScraper()
+        with respx.mock:
+            respx.get(f"{API_BASE}/seniorities").respond(json=SAMPLE_SENIORITIES)
+            respx.get(f"{API_BASE}/search/jobs").mock(
+                return_value=httpx.Response(
+                    200,
+                    json={
+                        "data": [SAMPLE_JOB],
+                        "included": INCLUDED_COMPANIES,
+                        "meta": {"total_pages": 1},
+                    },
+                )
+            )
+            result = await scraper.scrape()
+
+        assert len(result) == 1
+        assert result[0].company_name == "Empresa Tech"
+        assert result[0].experience_level == ExperienceLevel.MID

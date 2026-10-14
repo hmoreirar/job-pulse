@@ -1,11 +1,12 @@
-import json
+import asyncio
 import logging
 import re
 import time
-import urllib.request
 from datetime import datetime, timezone
 from decimal import Decimal
 from html import unescape
+
+import httpx
 
 from app.models.job import ExperienceLevel, Source
 from app.scrapers.base import BaseScraper
@@ -14,6 +15,12 @@ from app.scrapers.schemas import JobData
 logger = logging.getLogger(__name__)
 
 API_BASE = "https://www.getonbrd.com/api/v0"
+HTTP_TIMEOUT = 30.0
+USER_AGENT = "JobPulse/0.1"
+MAX_RETRIES = 3
+RETRY_BACKOFF = 0.5
+MAX_PAGES = 50
+PER_PAGE = 120
 
 SENIORITY_MAP: dict[str, ExperienceLevel] = {
     "intern": ExperienceLevel.INTERN,
@@ -25,9 +32,33 @@ SENIORITY_MAP: dict[str, ExperienceLevel] = {
 }
 
 
-def _request(url: str) -> dict:
-    with urllib.request.urlopen(url, timeout=30) as resp:
-        return json.loads(resp.read().decode())
+async def _request(client: httpx.AsyncClient, url: str) -> dict:
+    delay = RETRY_BACKOFF
+    for attempt in range(1, MAX_RETRIES + 1):
+        try:
+            response = await client.get(url)
+        except httpx.TransportError:
+            if attempt == MAX_RETRIES:
+                raise
+            logger.warning(
+                "Network error on %s (attempt %d/%d)", url, attempt, MAX_RETRIES
+            )
+        else:
+            if response.status_code < 500:
+                response.raise_for_status()
+                return response.json()
+            if attempt == MAX_RETRIES:
+                response.raise_for_status()
+            logger.warning(
+                "Server error %d on %s (attempt %d/%d)",
+                response.status_code,
+                url,
+                attempt,
+                MAX_RETRIES,
+            )
+        await asyncio.sleep(delay)
+        delay *= 2
+    raise RuntimeError(f"Request failed after {MAX_RETRIES} attempts: {url}")
 
 
 def _strip_html(text: str | None) -> str | None:
@@ -50,13 +81,23 @@ def _build_company_map(included: list[dict]) -> dict[str, str]:
 class GetOnBoardScraper(BaseScraper):
     source = Source.GETONBOARD
 
-    def __init__(self) -> None:
+    def __init__(self, max_pages: int = MAX_PAGES, per_page: int = PER_PAGE) -> None:
         self._seniority_map: dict[int, ExperienceLevel] | None = None
+        self.max_pages = max_pages
+        self.per_page = per_page
 
-    def _load_seniorities(self) -> dict[int, ExperienceLevel]:
+    def _make_client(self) -> httpx.AsyncClient:
+        return httpx.AsyncClient(
+            timeout=HTTP_TIMEOUT,
+            headers={"User-Agent": USER_AGENT},
+        )
+
+    async def _load_seniorities(
+        self, client: httpx.AsyncClient
+    ) -> dict[int, ExperienceLevel]:
         if self._seniority_map is not None:
             return self._seniority_map
-        data = _request(f"{API_BASE}/seniorities")
+        data = await _request(client, f"{API_BASE}/seniorities")
         mapping: dict[int, ExperienceLevel] = {}
         for item in data.get("data", []):
             name: str = (item.get("attributes", {}) or {}).get("name", "")
@@ -66,37 +107,53 @@ class GetOnBoardScraper(BaseScraper):
         self._seniority_map = mapping
         return mapping
 
-    def fetch(self) -> list[dict]:  # pragma: no cover - requires real network
-        all_jobs: list[dict] = []
-        page = 1
-        total_pages = 1
+    async def fetch(self) -> list[dict]:
+        async with self._make_client() as client:
+            await self._load_seniorities(client)
 
-        while page <= total_pages:
-            url = f"{API_BASE}/search/jobs?per_page=120&page={page}&expand[]=company"
-            resp = _request(url)
-            company_map = _build_company_map(resp.get("included", []))
+            all_jobs: list[dict] = []
+            page = 1
+            total_pages = 1
 
-            for job in resp.get("data", []):
-                company_ref = (
-                    (job.get("attributes", {}) or {}).get("company", {}) or {}
-                ).get("data") or {}
-                company_id = str(company_ref["id"]) if company_ref.get("id") else None
-                job["_company_name"] = (
-                    company_map.get(company_id) if company_id else None
+            while page <= total_pages:
+                if page > self.max_pages:
+                    logger.warning(
+                        "Stopping pagination at max_pages=%d (server reported %d)",
+                        self.max_pages,
+                        total_pages,
+                    )
+                    break
+                url = (
+                    f"{API_BASE}/search/jobs?per_page={self.per_page}"
+                    f"&page={page}&expand[]=company"
                 )
-                all_jobs.append(job)
+                resp = await _request(client, url)
+                company_map = _build_company_map(resp.get("included", []))
 
-            meta = resp.get("meta", {})
-            total_pages = meta.get("total_pages", 1)
-            page += 1
+                for job in resp.get("data", []):
+                    company_ref = (
+                        (job.get("attributes", {}) or {}).get("company", {}) or {}
+                    ).get("data") or {}
+                    company_id = (
+                        str(company_ref["id"]) if company_ref.get("id") else None
+                    )
+                    job["_company_name"] = (
+                        company_map.get(company_id) if company_id else None
+                    )
+                    all_jobs.append(job)
 
-        return all_jobs
+                total_pages = resp.get("meta", {}).get("total_pages", 1)
+                page += 1
+
+            return all_jobs
 
     def parse(self, raw: list[dict]) -> list[dict]:
         return [item for item in raw if item.get("type") == "job"]
 
     def normalize(self, parsed: list[dict]) -> list[JobData]:
-        seniority_map = self._load_seniorities()
+        if self._seniority_map is None:
+            raise RuntimeError("Seniorities not loaded; run fetch() first")
+        seniority_map = self._seniority_map
         result: list[JobData] = []
 
         for item in parsed:
@@ -168,16 +225,8 @@ class GetOnBoardScraper(BaseScraper):
         return result
 
 
-def main() -> None:  # pragma: no cover - CLI entry point
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s  %(levelname)-8s  %(message)s",
-        datefmt="%H:%M:%S",
-    )
-
-    import asyncio
-
-    from app.db.session import AsyncSessionLocal
+async def _run() -> None:
+    from app.db.session import get_session_factory
     from app.scrapers.service import ScraperService
 
     scraper = GetOnBoardScraper()
@@ -185,22 +234,28 @@ def main() -> None:  # pragma: no cover - CLI entry point
     start = time.perf_counter()
 
     try:
-        data = scraper.scrape()
+        data = await scraper.scrape()
     except Exception:
         logger.exception("Scraping failed")
         return
 
     logger.info("Found: %d", len(data))
 
-    async def _persist() -> None:
-        async with AsyncSessionLocal() as session:
-            service = ScraperService(session)
-            await service.persist(data)
+    factory = get_session_factory()
+    async with factory() as session:
+        service = ScraperService(session)
+        await service.persist(data)
 
-    asyncio.run(_persist())
+    logger.info("Done in %.1f s", time.perf_counter() - start)
 
-    elapsed = time.perf_counter() - start
-    logger.info("Done in %.1f s", elapsed)
+
+def main() -> None:  # pragma: no cover - CLI entry point
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s  %(levelname)-8s  %(message)s",
+        datefmt="%H:%M:%S",
+    )
+    asyncio.run(_run())
 
 
 if __name__ == "__main__":
