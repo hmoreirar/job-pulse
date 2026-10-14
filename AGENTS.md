@@ -72,6 +72,7 @@ Instructions for AI assistants working on this project.
 - Búsqueda: índices GIN `pg_trgm` sobre `jobs.title`, `jobs.description`, `companies.name` (migración `0003`) — `ILIKE` difuso sin full scan
 - Stats: `GET /api/v1/stats` con agregaciones (fuente, experiencia, tipo, salarios, top empresas, publicados últimos 30 días)
 - `raw_data` sin descripción HTML cruda (recortada al persistir)
+- Scraper en modo loop (`--loop --interval`) como servicio compose, con desactivación de bajas: jobs no vistos en el feed → `is_active=false`, re-aparición reactiva
 - Security: API key (`X-API-Key`) obligatoria en mutaciones, CORS configurable por env, `DEBUG=false` por defecto
 - Integridad: `dedup_key` en jobs (`UNIQUE(source, dedup_key)`), `companies.name` único con upsert atómico, migración `0002` con dedupe y backfill, API devuelve 409 en conflictos
 - Scraper: HTTP async (`httpx`) con reintentos/backoff, tope de paginación, `User-Agent` propio; engine lazy sin fallos silenciosos; `alembic check` automatizado (sin drift modelos/migraciones)
