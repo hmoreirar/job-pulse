@@ -1,6 +1,7 @@
 import argparse
 import asyncio
 import logging
+import os
 import re
 import time
 from datetime import datetime, timezone
@@ -22,6 +23,7 @@ MAX_RETRIES = 3
 RETRY_BACKOFF = 0.5
 MAX_PAGES = 50
 PER_PAGE = 120
+COUNTRIES = ("CL", "AR", "CO", "MX", "PE", "UY", "ES")
 
 SENIORITY_MAP: dict[str, ExperienceLevel] = {
     "intern": ExperienceLevel.INTERN,
@@ -82,10 +84,16 @@ def _build_company_map(included: list[dict]) -> dict[str, str]:
 class GetOnBoardScraper(BaseScraper):
     source = Source.GETONBOARD
 
-    def __init__(self, max_pages: int = MAX_PAGES, per_page: int = PER_PAGE) -> None:
+    def __init__(
+        self,
+        max_pages: int = MAX_PAGES,
+        per_page: int = PER_PAGE,
+        countries: list[str] | None = None,
+    ) -> None:
         self._seniority_map: dict[int, ExperienceLevel] | None = None
         self.max_pages = max_pages
         self.per_page = per_page
+        self.countries = countries or list(COUNTRIES)
 
     def _make_client(self) -> httpx.AsyncClient:
         return httpx.AsyncClient(
@@ -113,40 +121,47 @@ class GetOnBoardScraper(BaseScraper):
             await self._load_seniorities(client)
 
             all_jobs: list[dict] = []
-            page = 1
-            total_pages = 1
-
-            while page <= total_pages:
-                if page > self.max_pages:
-                    logger.warning(
-                        "Stopping pagination at max_pages=%d (server reported %d)",
-                        self.max_pages,
-                        total_pages,
-                    )
-                    break
-                url = (
-                    f"{API_BASE}/search/jobs?per_page={self.per_page}"
-                    f"&page={page}&expand[]=company"
-                )
-                resp = await _request(client, url)
-                company_map = _build_company_map(resp.get("included", []))
-
-                for job in resp.get("data", []):
-                    company_ref = (
-                        (job.get("attributes", {}) or {}).get("company", {}) or {}
-                    ).get("data") or {}
-                    company_id = (
-                        str(company_ref["id"]) if company_ref.get("id") else None
-                    )
-                    job["_company_name"] = (
-                        company_map.get(company_id) if company_id else None
-                    )
-                    all_jobs.append(job)
-
-                total_pages = resp.get("meta", {}).get("total_pages", 1)
-                page += 1
-
+            for country in self.countries:
+                all_jobs.extend(await self._fetch_country(client, country))
             return all_jobs
+
+    async def _fetch_country(
+        self, client: httpx.AsyncClient, country: str
+    ) -> list[dict]:
+        jobs: list[dict] = []
+        page = 1
+        total_pages = 1
+
+        while page <= total_pages:
+            if page > self.max_pages:
+                logger.warning(
+                    "Stopping pagination for %s at max_pages=%d (server reported %d)",
+                    country,
+                    self.max_pages,
+                    total_pages,
+                )
+                break
+            url = (
+                f"{API_BASE}/search/jobs?country_code={country}"
+                f"&per_page={self.per_page}&page={page}&expand[]=company"
+            )
+            resp = await _request(client, url)
+            company_map = _build_company_map(resp.get("included", []))
+
+            for job in resp.get("data", []):
+                company_ref = (
+                    (job.get("attributes", {}) or {}).get("company", {}) or {}
+                ).get("data") or {}
+                company_id = str(company_ref["id"]) if company_ref.get("id") else None
+                job["_company_name"] = (
+                    company_map.get(company_id) if company_id else None
+                )
+                jobs.append(job)
+
+            total_pages = resp.get("meta", {}).get("total_pages", 1)
+            page += 1
+
+        return jobs
 
     def parse(self, raw: list[dict]) -> list[dict]:
         return [item for item in raw if item.get("type") == "job"]
@@ -226,12 +241,20 @@ class GetOnBoardScraper(BaseScraper):
         return result
 
 
+def _countries_from_env() -> list[str]:
+    raw = os.getenv("GETONBOARD_COUNTRIES", "")
+    if not raw:
+        return list(COUNTRIES)
+    countries = [code.strip().upper() for code in raw.split(",") if code.strip()]
+    return countries or list(COUNTRIES)
+
+
 async def _run() -> None:
     from app.db.session import get_session_factory
     from app.scrapers.service import ScraperService
 
-    scraper = GetOnBoardScraper()
-    logger.info("Scraping GetOnBoard...")
+    scraper = GetOnBoardScraper(countries=_countries_from_env())
+    logger.info("Scraping GetOnBoard (countries: %s)...", ", ".join(scraper.countries))
     start = time.perf_counter()
 
     try:

@@ -9,7 +9,9 @@ import respx
 from app.models.job import ExperienceLevel, Source
 from app.scrapers.getonboard import (
     API_BASE,
+    COUNTRIES,
     GetOnBoardScraper,
+    _countries_from_env,
     _build_company_map,
     _strip_html,
 )
@@ -88,7 +90,7 @@ class TestBuildCompanyMap:
 
 class TestGetOnBoardNormalize:
     def test_normalize_full_job(self):
-        scraper = GetOnBoardScraper()
+        scraper = GetOnBoardScraper(countries=["CL"])
         scraper._seniority_map = {3: ExperienceLevel.MID}
 
         parsed = scraper.parse([SAMPLE_JOB])
@@ -124,7 +126,7 @@ class TestGetOnBoardNormalize:
         remote_job["attributes"]["remote_modality"] = "remote"
         remote_job["attributes"]["countries"] = []
 
-        scraper = GetOnBoardScraper()
+        scraper = GetOnBoardScraper(countries=["CL"])
         scraper._seniority_map = {}
 
         result = scraper.normalize(scraper.parse([remote_job]))
@@ -135,7 +137,7 @@ class TestGetOnBoardNormalize:
         hybrid_job["attributes"] = dict(SAMPLE_JOB["attributes"])
         hybrid_job["attributes"]["remote_modality"] = "hybrid"
 
-        scraper = GetOnBoardScraper()
+        scraper = GetOnBoardScraper(countries=["CL"])
         scraper._seniority_map = {}
 
         result = scraper.normalize(scraper.parse([hybrid_job]))
@@ -146,7 +148,7 @@ class TestGetOnBoardNormalize:
         no_title["attributes"] = dict(SAMPLE_JOB["attributes"])
         no_title["attributes"]["title"] = ""
 
-        scraper = GetOnBoardScraper()
+        scraper = GetOnBoardScraper(countries=["CL"])
         scraper._seniority_map = {}
 
         result = scraper.normalize(scraper.parse([no_title]))
@@ -157,7 +159,7 @@ class TestGetOnBoardNormalize:
         no_seniority["attributes"] = dict(SAMPLE_JOB["attributes"])
         no_seniority["attributes"]["seniority"] = {"data": None}
 
-        scraper = GetOnBoardScraper()
+        scraper = GetOnBoardScraper(countries=["CL"])
         scraper._seniority_map = {}
 
         result = scraper.normalize(scraper.parse([no_seniority]))
@@ -167,14 +169,14 @@ class TestGetOnBoardNormalize:
         unknown = dict(SAMPLE_JOB)
         unknown.pop("_company_name")
 
-        scraper = GetOnBoardScraper()
+        scraper = GetOnBoardScraper(countries=["CL"])
         scraper._seniority_map = {}
 
         result = scraper.normalize(scraper.parse([unknown]))
         assert result[0].company_name is None
 
     def test_seniority_mapping(self):
-        scraper = GetOnBoardScraper()
+        scraper = GetOnBoardScraper(countries=["CL"])
         scraper._seniority_map = {
             1: ExperienceLevel.INTERN,
             2: ExperienceLevel.JUNIOR,
@@ -207,7 +209,7 @@ class TestGetOnBoardNormalize:
             {"type": "company", "id": "comp-1"},
             {"type": "job", "id": "job-2"},
         ]
-        scraper = GetOnBoardScraper()
+        scraper = GetOnBoardScraper(countries=["CL"])
         result = scraper.parse(items)
         assert len(result) == 2
         assert all(j["type"] == "job" for j in result)
@@ -220,14 +222,14 @@ class TestSalaryParsing:
         job_no_salary["attributes"]["min_salary"] = None
         job_no_salary["attributes"]["max_salary"] = None
 
-        scraper = GetOnBoardScraper()
+        scraper = GetOnBoardScraper(countries=["CL"])
         scraper._seniority_map = {}
         result = scraper.normalize(scraper.parse([job_no_salary]))
         assert result[0].salary_min is None
         assert result[0].salary_max is None
 
     def test_salary_from_integer(self):
-        scraper = GetOnBoardScraper()
+        scraper = GetOnBoardScraper(countries=["CL"])
         scraper._seniority_map = {}
         result = scraper.normalize(scraper.parse([SAMPLE_JOB]))
         assert result[0].salary_min == Decimal("3000.00")
@@ -501,7 +503,7 @@ async def test_persist_skips_failed_items(monkeypatch):
 def test_load_seniorities(monkeypatch):
     import app.scrapers.getonboard as getonboard_module
 
-    scraper = GetOnBoardScraper()
+    scraper = GetOnBoardScraper(countries=["CL"])
     fake_data = {
         "data": [
             {"id": 1, "type": "seniority", "attributes": {"name": "Intern"}},
@@ -523,7 +525,7 @@ def test_load_seniorities(monkeypatch):
 def test_seniorities_are_cached(monkeypatch):
     import app.scrapers.getonboard as getonboard_module
 
-    scraper = GetOnBoardScraper()
+    scraper = GetOnBoardScraper(countries=["CL"])
     calls = {"count": 0}
     fake_data = {
         "data": [{"id": 1, "type": "seniority", "attributes": {"name": "Intern"}}]
@@ -548,7 +550,7 @@ class TestGetOnBoardFetch:
 
     @pytest.mark.asyncio
     async def test_retries_server_errors_then_succeeds(self):
-        scraper = GetOnBoardScraper()
+        scraper = GetOnBoardScraper(countries=["CL"])
         with respx.mock:
             respx.get(f"{API_BASE}/seniorities").respond(json=SAMPLE_SENIORITIES)
             jobs_route = respx.get(f"{API_BASE}/search/jobs").mock(
@@ -572,7 +574,7 @@ class TestGetOnBoardFetch:
 
     @pytest.mark.asyncio
     async def test_client_errors_fail_without_retry(self):
-        scraper = GetOnBoardScraper()
+        scraper = GetOnBoardScraper(countries=["CL"])
         with respx.mock:
             respx.get(f"{API_BASE}/seniorities").respond(json=SAMPLE_SENIORITIES)
             jobs_route = respx.get(f"{API_BASE}/search/jobs").mock(
@@ -585,7 +587,7 @@ class TestGetOnBoardFetch:
 
     @pytest.mark.asyncio
     async def test_persistent_server_error_raises_after_retries(self):
-        scraper = GetOnBoardScraper()
+        scraper = GetOnBoardScraper(countries=["CL"])
         with respx.mock:
             respx.get(f"{API_BASE}/seniorities").respond(json=SAMPLE_SENIORITIES)
             jobs_route = respx.get(f"{API_BASE}/search/jobs").mock(
@@ -598,7 +600,7 @@ class TestGetOnBoardFetch:
 
     @pytest.mark.asyncio
     async def test_network_errors_are_retried(self):
-        scraper = GetOnBoardScraper()
+        scraper = GetOnBoardScraper(countries=["CL"])
         with respx.mock:
             respx.get(f"{API_BASE}/seniorities").respond(json=SAMPLE_SENIORITIES)
             jobs_route = respx.get(f"{API_BASE}/search/jobs").mock(
@@ -611,7 +613,7 @@ class TestGetOnBoardFetch:
 
     @pytest.mark.asyncio
     async def test_pagination_stops_at_max_pages(self):
-        scraper = GetOnBoardScraper(max_pages=3)
+        scraper = GetOnBoardScraper(max_pages=3, countries=["CL"])
         with respx.mock:
             respx.get(f"{API_BASE}/seniorities").respond(json=SAMPLE_SENIORITIES)
             jobs_route = respx.get(f"{API_BASE}/search/jobs").mock(
@@ -626,7 +628,7 @@ class TestGetOnBoardFetch:
 
     @pytest.mark.asyncio
     async def test_pagination_collects_all_pages(self):
-        scraper = GetOnBoardScraper()
+        scraper = GetOnBoardScraper(countries=["CL"])
         with respx.mock:
             respx.get(f"{API_BASE}/seniorities").respond(json=SAMPLE_SENIORITIES)
             jobs_route = respx.get(f"{API_BASE}/search/jobs").mock(
@@ -648,7 +650,7 @@ class TestGetOnBoardFetch:
 
     @pytest.mark.asyncio
     async def test_requests_send_user_agent(self):
-        scraper = GetOnBoardScraper(max_pages=1)
+        scraper = GetOnBoardScraper(max_pages=1, countries=["CL"])
         with respx.mock:
             seniorities_route = respx.get(f"{API_BASE}/seniorities").respond(
                 json=SAMPLE_SENIORITIES
@@ -665,7 +667,7 @@ class TestGetOnBoardFetch:
 
     @pytest.mark.asyncio
     async def test_scrape_end_to_end(self):
-        scraper = GetOnBoardScraper()
+        scraper = GetOnBoardScraper(countries=["CL"])
         with respx.mock:
             respx.get(f"{API_BASE}/seniorities").respond(json=SAMPLE_SENIORITIES)
             respx.get(f"{API_BASE}/search/jobs").mock(
@@ -683,3 +685,29 @@ class TestGetOnBoardFetch:
         assert len(result) == 1
         assert result[0].company_name == "Empresa Tech"
         assert result[0].experience_level == ExperienceLevel.MID
+
+    @pytest.mark.asyncio
+    async def test_fetches_every_configured_country(self):
+        scraper = GetOnBoardScraper(countries=["CL", "AR"])
+        with respx.mock:
+            respx.get(f"{API_BASE}/seniorities").respond(json=SAMPLE_SENIORITIES)
+            jobs_route = respx.get(f"{API_BASE}/search/jobs").mock(
+                return_value=httpx.Response(
+                    200, json={"data": [SAMPLE_JOB], "meta": {"total_pages": 1}}
+                )
+            )
+            jobs = await scraper.fetch()
+
+        assert len(jobs) == 2
+        requested = [
+            call.request.url.params.get("country_code") for call in jobs_route.calls
+        ]
+        assert requested == ["CL", "AR"]
+
+
+def test_countries_from_env(monkeypatch):
+    monkeypatch.delenv("GETONBOARD_COUNTRIES", raising=False)
+    assert _countries_from_env() == list(COUNTRIES)
+
+    monkeypatch.setenv("GETONBOARD_COUNTRIES", " cl, ar ,, ")
+    assert _countries_from_env() == ["CL", "AR"]

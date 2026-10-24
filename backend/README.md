@@ -63,6 +63,13 @@ Each run upserts every job in the feed and then deactivates (`is_active=false`)
 the jobs of that source that were not seen in the batch. Jobs that reappear are
 reactivated automatically. An empty batch never deactivates anything.
 
+The GetOnBoard API requires a country filter, so the scraper iterates the
+`COUNTRIES` list (CL, AR, CO, MX, PE, UY, ES by default). Override with:
+
+```bash
+GETONBOARD_COUNTRIES=CL,AR uv run python -m app.scrapers.getonboard
+```
+
 ## Tests
 
 ```bash
